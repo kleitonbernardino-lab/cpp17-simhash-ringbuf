@@ -2,17 +2,28 @@
 #include "simhash_ringbuf/spsc_ring_buffer.hpp"
 
 #include <atomic>
-#include <cassert>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <vector>
 
 using namespace simhash_ringbuf;
 
 namespace {
+
+int g_checks_run = 0;
+
+// Always-active test assertion macro (never stripped by -DNDEBUG in Release builds).
+#define REQUIRE(cond)                                                                      \
+    do {                                                                                   \
+        ++g_checks_run;                                                                    \
+        if (!(cond)) {                                                                     \
+            std::cerr << "FAIL at " << __FILE__ << ":" << __LINE__ << ": " << #cond << "\n"; \
+            std::exit(1);                                                                  \
+        }                                                                                  \
+    } while (0)
 
 void test_power_of_two_validation() {
     bool threw_zero = false;
@@ -27,30 +38,30 @@ void test_power_of_two_validation() {
     } catch (const std::invalid_argument&) {
         threw_non_pow2 = true;
     }
-    assert(threw_zero && threw_non_pow2);
+    REQUIRE(threw_zero && threw_non_pow2);
 
     SpscRingBuffer<int> ok8(8);
-    assert(ok8.raw_capacity() == 8);
-    assert(ok8.usable_capacity() == 7);
-    assert(ok8.empty());
+    REQUIRE(ok8.raw_capacity() == 8);
+    REQUIRE(ok8.usable_capacity() == 7);
+    REQUIRE(ok8.empty());
 }
 
 void test_fifo_wraparound_and_bounds() {
     SpscRingBuffer<uint64_t> ring(4);  // usable capacity = 3
-    assert(ring.try_push(10ULL));
-    assert(ring.try_push(20ULL));
-    assert(ring.try_push(30ULL));
-    assert(!ring.try_push(40ULL));  // full
-    assert(ring.size_approx() == 3);
+    REQUIRE(ring.try_push(10ULL));
+    REQUIRE(ring.try_push(20ULL));
+    REQUIRE(ring.try_push(30ULL));
+    REQUIRE(!ring.try_push(40ULL));  // full
+    REQUIRE(ring.size_approx() == 3);
 
     uint64_t out = 0;
-    assert(ring.try_pop(out) && out == 10ULL);
-    assert(ring.try_push(40ULL));  // wraps around cleanly
-    assert(ring.try_pop(out) && out == 20ULL);
-    assert(ring.try_pop(out) && out == 30ULL);
-    assert(ring.try_pop(out) && out == 40ULL);
-    assert(!ring.try_pop(out));  // empty
-    assert(ring.empty());
+    REQUIRE(ring.try_pop(out) && out == 10ULL);
+    REQUIRE(ring.try_push(40ULL));  // wraps around cleanly
+    REQUIRE(ring.try_pop(out) && out == 20ULL);
+    REQUIRE(ring.try_pop(out) && out == 30ULL);
+    REQUIRE(ring.try_pop(out) && out == 40ULL);
+    REQUIRE(!ring.try_pop(out));  // empty
+    REQUIRE(ring.empty());
 }
 
 void test_multithreaded_spsc_integrity() {
@@ -89,9 +100,9 @@ void test_multithreaded_spsc_integrity() {
     consumer.join();
 
     const uint64_t expected_sum = (kTotalItems * (kTotalItems + 1ULL)) / 2ULL;
-    assert(order_ok.load());
-    assert(consumer_sum.load() == expected_sum);
-    assert(ring.empty());
+    REQUIRE(order_ok.load());
+    REQUIRE(consumer_sum.load() == expected_sum);
+    REQUIRE(ring.empty());
 }
 
 void test_simhash_determinism_and_similarity() {
@@ -107,14 +118,14 @@ void test_simhash_determinism_and_similarity() {
     const uint64_t ha_near = compute_text_simhash64(doc_a_near);
     const uint64_t hb = compute_text_simhash64(doc_b_disjoint);
 
-    assert(ha1 != 0ULL);
-    assert(ha1 == ha2);
-    assert(hamming_distance64(ha1, ha2) == 0U);
+    REQUIRE(ha1 != 0ULL);
+    REQUIRE(ha1 == ha2);
+    REQUIRE(hamming_distance64(ha1, ha2) == 0U);
 
     const unsigned int dist_near = hamming_distance64(ha1, ha_near);
     const unsigned int dist_far = hamming_distance64(ha1, hb);
-    assert(dist_near <= 10U);
-    assert(dist_far > dist_near + 8U);
+    REQUIRE(dist_near <= 10U);
+    REQUIRE(dist_far > dist_near + 8U);
 }
 
 void test_near_duplicate_sliding_window() {
@@ -130,15 +141,15 @@ void test_near_duplicate_sliding_window() {
     const uint64_t h4 = compute_text_simhash64(
         "postgresql btree vacuum page checkpoint wal archive replication tablespace buffer toast deadlock isolation tuple");
 
-    assert(!win.observe_is_duplicate(h1));
-    assert(win.observe_is_duplicate(h1_near));  // 15/16 shared tokens caught within Hamming <= 8
-    assert(!win.observe_is_duplicate(h2));
-    assert(!win.observe_is_duplicate(h3));
-    assert(win.count() == 3);
+    REQUIRE(!win.observe_is_duplicate(h1));
+    REQUIRE(win.observe_is_duplicate(h1_near));  // 15/16 shared tokens caught within Hamming <= 8
+    REQUIRE(!win.observe_is_duplicate(h2));
+    REQUIRE(!win.observe_is_duplicate(h3));
+    REQUIRE(win.count() == 3);
 
     // Evicts h1 once window of 3 rolls over
-    assert(!win.observe_is_duplicate(h4));
-    assert(!win.observe_is_duplicate(h1));
+    REQUIRE(!win.observe_is_duplicate(h4));
+    REQUIRE(!win.observe_is_duplicate(h1));
 }
 
 }  // namespace
@@ -149,6 +160,6 @@ int main() {
     test_multithreaded_spsc_integrity();
     test_simhash_determinism_and_similarity();
     test_near_duplicate_sliding_window();
-    std::cout << "ALL 5 C++17 TEST SUITES PASSED\n";
+    std::cout << "ALL 5 C++17 TEST SUITES PASSED (" << g_checks_run << " runtime checks executed)\n";
     return 0;
 }
