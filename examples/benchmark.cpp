@@ -26,7 +26,7 @@ int main() {
     const double ring_sec = std::chrono::duration<double>(t1 - t0).count();
     const double ring_mops = (static_cast<double>(kRingOps) / ring_sec) / 1e6;
 
-    // 2. 64-bit SimHash fingerprinting throughput (200,000 12-token records)
+    // 2. 64-bit SimHash fingerprinting throughput (200,000 10-token records)
     constexpr std::size_t kHashDocs = 200000;
     constexpr std::string_view sample =
         "deterministic telemetry packet sequence latency bound control loop checksum frame";

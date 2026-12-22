@@ -35,7 +35,7 @@ ctest --test-dir build --output-on-failure -V
 ## 3. Verification & Measured Performance
 
 Verified in GitHub Actions CI across both **`g++`** and **`clang++`** (`-std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror`):
-- **5/5 CTest deterministic & multithreaded test suites:**
+- **1 CTest target executing 5 deterministic & multithreaded test suites (31 always-active `REQUIRE()` runtime checks):**
   - Power-of-two capacity invariant validation.
   - Wrap-around FIFO ordering and full/empty boundary safety.
   - Multithreaded 2-thread producer/consumer `200,000`-item exact order & Gauss checksum (`20,000,100,000`) verification.
